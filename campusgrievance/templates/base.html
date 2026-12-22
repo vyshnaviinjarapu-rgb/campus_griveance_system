@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}Campus Grievance System{% endblock %} | AITAM, Tekkali</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=blue5">
+</head>
+<body>
+  <!-- Top Navigation Bar -->
+  <header class="navbar">
+    <div class="container nav-inner">
+      <a href="{{ url_for('dashboard') if session.get('user_id') else url_for('login') }}" class="brand">
+        <span class="brand-badge">CG</span>
+        <div>
+          <strong>Campus Grievance System</strong>
+          <small>AITAM, Tekkali &middot; B.Tech Portal</small>
+        </div>
+      </a>
+
+      <nav class="nav-links">
+        {% if session.get('user_id') %}
+          <a href="{{ url_for('dashboard') }}" class="{% if request.endpoint == 'dashboard' %}active{% endif %}">Dashboard</a>
+          <a href="{{ url_for('complaints') }}" class="{% if request.endpoint in ['complaints', 'view_complaint'] %}active{% endif %}">Complaints</a>
+          <a href="{{ url_for('check_image') }}" class="{% if request.endpoint == 'check_image' %}active{% endif %}">Photo Checker</a>
+          <a href="{{ url_for('feedback') }}" class="{% if request.endpoint == 'feedback' %}active{% endif %}">Feedback</a>
+          <a href="{{ url_for('add_complaint') }}" class="btn btn-primary btn-sm">+ Submit</a>
+          <div class="user-chip">
+            <span class="role-pill role-{{ session.get('role') }}">{{ session.get('role') | title }}</span>
+            <span class="user-name">{{ session.get('full_name') }}</span>
+            <form method="POST" action="{{ url_for('logout') }}" class="inline-form">
+              <button type="submit" class="logout-btn" title="Log out">Logout</button>
+            </form>
+          </div>
+        {% else %}
+          <a href="{{ url_for('login', role='student') }}" class="{% if request.endpoint == 'login' %}active{% endif %}">Login</a>
+          <a href="{{ url_for('register') }}" class="btn btn-outline btn-sm">Student Register</a>
+        {% endif %}
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Page Content -->
+  <main class="container page-content">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        <div class="alerts">
+          {% for category, message in messages %}
+            <div class="alert alert-{{ category }}">{{ message }}</div>
+          {% endfor %}
+        </div>
+      {% endif %}
+    {% endwith %}
+
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="footer">
+    <div class="container">
+      Campus Grievance &amp; Facility Management System &middot; Built with Python, Flask, SQLite, Pillow &amp; NumPy
+    </div>
+  </footer>
+
+  <!-- Floating Campus Assistant Chatbot Widget -->
+  <div class="chatbot-root" id="chatbot-root">
+    <div class="chat-panel" id="chat-panel" aria-hidden="true">
+      <div class="chat-header">
+        <div>
+          <strong>Campus Assistant</strong>
+          <small>Instant offline helper</small>
+        </div>
+        <button type="button" class="chat-close" id="chat-close" aria-label="Close chat">&times;</button>
+      </div>
+
+      <div class="chat-messages" id="chat-messages">
+        <div class="chat-msg bot">
+          Hi! Ask me for live complaint counts, status by ID (like <code>#1</code>), who handles a department, or Photo Checker / Google Lens help.
+        </div>
+      </div>
+
+      <div class="chat-chips" id="chat-chips">
+        <button type="button" class="chat-chip" data-q="summary">Summary</button>
+        <button type="button" class="chat-chip" data-q="status #1">Check #1</button>
+        <button type="button" class="chat-chip" data-q="who handles water">Water officer</button>
+        <button type="button" class="chat-chip" data-q="how to submit">How to submit</button>
+        <button type="button" class="chat-chip" data-q="photo checker">Photo Checker</button>
+      </div>
+
+      <form class="chat-input-row" id="chat-form">
+        <input type="text" id="chat-input" placeholder="Ask a question..." autocomplete="off" required>
+        <button type="submit" class="btn btn-primary btn-sm">Send</button>
+      </form>
+    </div>
+
+    <button type="button" class="chat-fab" id="chat-fab" aria-label="Open Campus Assistant chat">
+      <span class="chat-fab-icon" aria-hidden="true">&#128172;</span>
+      <span>Help Chat</span>
+    </button>
+  </div>
+
+  <script>
+    (function () {
+      const fab = document.getElementById("chat-fab");
+      const panel = document.getElementById("chat-panel");
+      const closeBtn = document.getElementById("chat-close");
+      const form = document.getElementById("chat-form");
+      const input = document.getElementById("chat-input");
+      const messages = document.getElementById("chat-messages");
+
+      function toggleChat(open) {
+        panel.classList.toggle("open", open);
+        panel.setAttribute("aria-hidden", open ? "false" : "true");
+        if (open) setTimeout(() => input.focus(), 60);
+      }
+
+      fab.addEventListener("click", () => toggleChat(!panel.classList.contains("open")));
+      closeBtn.addEventListener("click", () => toggleChat(false));
+
+      function addMessage(text, sender, links) {
+        const bubble = document.createElement("div");
+        bubble.className = "chat-msg " + sender;
+        bubble.textContent = text;
+        if (Array.isArray(links) && links.length > 0) {
+          const linkRow = document.createElement("div");
+          linkRow.className = "chat-links";
+          links.forEach((lk) => {
+            const a = document.createElement("a");
+            a.href = lk.url;
+            a.textContent = lk.label + " →";
+            a.className = "chat-link-btn";
+            linkRow.appendChild(a);
+          });
+          bubble.appendChild(linkRow);
+        }
+        messages.appendChild(bubble);
+        messages.scrollTop = messages.scrollHeight;
+      }
+
+      async function sendMessage(text) {
+        const clean = (text || "").trim();
+        if (!clean) return;
+        addMessage(clean, "user");
+        input.value = "";
+        try {
+          const resp = await fetch("{{ url_for('chatbot_reply') }}", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ message: clean }),
+          });
+          const data = await resp.json();
+          addMessage(data.reply || "No reply available.", "bot", data.links || []);
+        } catch (_err) {
+          addMessage("Sorry, I couldn't reach the server right now. Please try again.", "bot");
+        }
+      }
+
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        sendMessage(input.value);
+      });
+
+      document.querySelectorAll(".chat-chip").forEach((chip) => {
+        chip.addEventListener("click", () => sendMessage(chip.dataset.q));
+      });
+    })();
+  </script>
+</body>
+</html>

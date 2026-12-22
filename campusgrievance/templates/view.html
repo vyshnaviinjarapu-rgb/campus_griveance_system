@@ -1,0 +1,242 @@
+{% extends "base.html" %}
+{% block title %}Complaint #{{ complaint.id }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <div class="breadcrumb">
+      <a href="{{ url_for('complaints') }}">&larr; All Complaints</a> &middot; Complaint #{{ complaint.id }}
+    </div>
+    <h1>{{ complaint.title }}</h1>
+  </div>
+  <span class="badge badge-lg badge-status-{{ complaint.status | lower | replace(' ', '-') }}">{{ complaint.status }}</span>
+</div>
+
+<div class="form-layout">
+  <div class="left-stack">
+    <section class="card detail-card">
+      <h2>Complaint Details</h2>
+      <p class="description-box">{{ complaint.description }}</p>
+
+      <dl class="detail-grid">
+        <div>
+          <dt>Category</dt>
+          <dd>{{ complaint.category }}</dd>
+        </div>
+        <div>
+          <dt>Department</dt>
+          <dd><span class="dept-chip">{{ complaint.department }}</span></dd>
+        </div>
+        <div>
+          <dt>Location</dt>
+          <dd>{{ complaint.building }} &middot; {{ complaint.room }}</dd>
+        </div>
+        <div>
+          <dt>Priority</dt>
+          <dd><span class="badge badge-prio-{{ complaint.priority | lower }}">{{ complaint.priority }}</span></dd>
+        </div>
+        <div>
+          <dt>Reported By</dt>
+          <dd>{{ complaint.reporter_name }} ({{ complaint.reporter_role }})</dd>
+        </div>
+        <div>
+          <dt>Assigned Officer</dt>
+          <dd>{{ complaint.assigned_to or 'Not assigned yet' }}</dd>
+        </div>
+        <div>
+          <dt>Submitted Date</dt>
+          <dd class="mono">{{ complaint.created_date }}</dd>
+        </div>
+        <div>
+          <dt>Last Updated</dt>
+          <dd class="mono">{{ complaint.updated_date }}</dd>
+        </div>
+      </dl>
+
+      <div class="remarks-box">
+        <strong>Latest Follow-Up / Resolution Note</strong>
+        <p>{{ complaint.remarks if complaint.remarks else 'No follow-up notes added yet.' }}</p>
+      </div>
+
+      {% if session.get('role') == 'admin' %}
+        <form method="POST" action="{{ url_for('delete_complaint', complaint_id=complaint.id) }}" onsubmit="return confirm('Permanently delete complaint #{{ complaint.id }}?');" class="delete-zone">
+          <button type="submit" class="btn btn-danger btn-sm">Delete This Record</button>
+        </form>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <div class="card-header-row">
+        <div>
+          <h2>Photo Evidence &amp; Fake Detection</h2>
+          <p class="card-desc" style="margin-bottom: 0;">Automated EXIF, ELA, noise, and duplicate screening.</p>
+        </div>
+        {% if complaint.image_filename %}
+          <span class="badge badge-lg {% if complaint.image_verdict == 'Likely Fake / Edited' %}badge-prio-high{% elif complaint.image_verdict == 'Suspicious (Review Needed)' %}badge-status-open{% else %}badge-status-resolved{% endif %}">
+            {{ complaint.image_verdict }}
+          </span>
+        {% endif %}
+      </div>
+
+      {% if complaint.image_filename %}
+        <div class="score-box">
+          <div class="score-label-row">
+            <span>Suspicion Score (0 = Authentic, 100 = Likely Fake)</span>
+            <strong>{{ complaint.image_score }} / 100</strong>
+          </div>
+          <div class="bar-track" style="height: 14px;">
+            <div class="bar-fill {% if complaint.image_score >= 65 %}bar-prio-high{% elif complaint.image_score >= 35 %}bar-prio-medium{% else %}bar-prio-low{% endif %}" style="width: {{ complaint.image_score }}%;"></div>
+          </div>
+        </div>
+
+        <div class="image-compare">
+          <figure>
+            <img id="evidence-photo-img" src="{{ url_for('static', filename='uploads/' + complaint.image_filename) }}" alt="Uploaded complaint photo">
+            <figcaption>Uploaded Evidence Photo</figcaption>
+          </figure>
+          <figure>
+            <img src="{{ url_for('static', filename='uploads/' + complaint.ela_filename) }}" alt="Error Level Analysis heatmap">
+            <figcaption>ELA Tampering Map (bright uneven spots may mean edits)</figcaption>
+          </figure>
+        </div>
+
+        <div class="lens-inline">
+          <div class="lens-actions" style="margin-bottom: 6px;">
+            <button type="button" class="btn btn-primary btn-xs" id="copy-evidence-lens-btn">1. Copy Image</button>
+            <a href="https://lens.google.com/" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-xs">2. Open Google Lens &#8599;</a>
+            <a href="{{ url_for('static', filename='uploads/' + complaint.image_filename) }}" download class="btn btn-outline btn-xs">Download</a>
+            <span id="evidence-lens-status" class="lens-status" aria-live="polite"></span>
+          </div>
+          <p class="disclaimer">Tip: Copy the photo, open Google Lens, and press <strong>Ctrl + V</strong> to check if this image appeared online before.</p>
+        </div>
+
+        <div class="findings-box">
+          <strong>Detection Findings</strong>
+          <ul>
+            {% for line in report_lines %}
+              <li>{{ line }}</li>
+            {% endfor %}
+          </ul>
+        </div>
+
+        <p class="disclaimer">
+          Note: Automated checks are a screening aid, not 100% proof. Photos forwarded on WhatsApp lose camera EXIF data. Please verify flagged photos manually.
+        </p>
+      {% else %}
+        <p class="empty-text" style="padding: 16px 0;">No photo uploaded for this complaint yet.</p>
+      {% endif %}
+    </section>
+  </div>
+
+  {% if session.get('role') == 'admin' %}
+    <form method="POST" action="{{ url_for('view_complaint', complaint_id=complaint.id) }}" enctype="multipart/form-data" class="card form-card">
+      <h2>Update Status &amp; Follow-Up</h2>
+      <p class="card-desc">Record progress, reassign responsibility, add notes, or attach/replace a photo.</p>
+
+      <div class="form-group">
+        <label for="status">Status</label>
+        <select id="status" name="status">
+          {% for s in statuses %}
+            <option value="{{ s }}" {% if complaint.status == s %}selected{% endif %}>{{ s }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label for="priority">Priority</label>
+        <select id="priority" name="priority">
+          {% for p in priorities %}
+            <option value="{{ p }}" {% if complaint.priority == p %}selected{% endif %}>{{ p }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label for="department">Responsible Department</label>
+        <select id="department" name="department">
+          {% for dept in departments %}
+            <option value="{{ dept }}" {% if complaint.department == dept %}selected{% endif %}>{{ dept }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label for="assigned_to">Assigned Officer / In-Charge</label>
+        <input type="text" id="assigned_to" name="assigned_to" value="{{ complaint.assigned_to }}" placeholder="Leave blank for department default">
+      </div>
+
+      <div class="form-group">
+        <label for="remarks">Follow-Up / Action Taken Note</label>
+        <textarea id="remarks" name="remarks" rows="4" placeholder="e.g., Electrician inspected room and replaced switchboard.">{{ complaint.remarks }}</textarea>
+      </div>
+
+      <div class="form-group">
+        <label for="photo">{{ 'Replace Evidence Photo (Optional)' if complaint.image_filename else 'Attach Evidence Photo (Optional)' }}</label>
+        <input type="file" id="photo" name="photo" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
+        <small class="row-sub">JPG, PNG, or WEBP (max 5 MB). Runs automatic fake check on save.</small>
+      </div>
+
+      <button type="submit" class="btn btn-primary btn-full">Save Update</button>
+    </form>
+  {% else %}
+    <aside class="card info-card">
+      <h2>Tracking Status</h2>
+      <p class="card-desc">You are signed in as a <strong>Student</strong> (read-only view).</p>
+      <div class="tracking-steps">
+        <div class="track-step done">
+          <span class="track-dot"></span>
+          <div>
+            <strong>Submitted</strong>
+            <div class="row-sub">{{ complaint.created_date }}</div>
+          </div>
+        </div>
+        <div class="track-step {% if complaint.status in ['In Progress', 'Resolved'] %}done{% endif %}">
+          <span class="track-dot"></span>
+          <div>
+            <strong>In Progress</strong>
+            <div class="row-sub">Handled by {{ complaint.assigned_to or complaint.department }}</div>
+          </div>
+        </div>
+        <div class="track-step {% if complaint.status == 'Resolved' %}done{% endif %}">
+          <span class="track-dot"></span>
+          <div>
+            <strong>Resolved</strong>
+            <div class="row-sub">{% if complaint.status == 'Resolved' %}Updated {{ complaint.updated_date }}{% else %}Pending resolution{% endif %}</div>
+          </div>
+        </div>
+      </div>
+      <div class="forensics-mini">
+        <strong>Need to update this record?</strong>
+        <p>Only <strong>Admin</strong> accounts can change status, reassign officers, add remarks, or delete complaints.</p>
+      </div>
+    </aside>
+  {% endif %}
+</div>
+
+<script>
+  const copyEvidenceBtn = document.getElementById("copy-evidence-lens-btn");
+  if (copyEvidenceBtn) {
+    copyEvidenceBtn.addEventListener("click", async () => {
+      const status = document.getElementById("evidence-lens-status");
+      const img = document.getElementById("evidence-photo-img");
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = img.naturalWidth || img.width;
+        canvas.height = img.naturalHeight || img.height;
+        canvas.getContext("2d").drawImage(img, 0, 0);
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+        if (blob && window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) {
+          await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+          status.textContent = "Copied! Press Ctrl+V in Google Lens.";
+          status.className = "lens-status ok";
+        } else {
+          throw new Error("Clipboard image API unavailable");
+        }
+      } catch (_err) {
+        status.textContent = "Copy blocked — click Download and upload in Google Lens.";
+        status.className = "lens-status warn";
+      }
+    });
+  }
+</script>
+{% endblock %}

@@ -1,0 +1,222 @@
+{% extends "base.html" %}
+{% block title %}Photo Checker{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Fake / Edited Photo Checker</h1>
+    <p class="subtitle">Upload any image to screen it using 4 fair, explainable forensics checks.</p>
+  </div>
+  <a href="{{ url_for('add_complaint') }}" class="btn btn-outline">+ Submit Complaint</a>
+</div>
+
+<section class="card" style="margin-bottom: 20px;">
+  <form method="POST" action="{{ url_for('check_image') }}" enctype="multipart/form-data" class="checker-form">
+    <div class="checker-input">
+      <label for="photo"><strong>Choose an Image to Analyze</strong> (JPG, PNG, or WEBP, max 5 MB)</label>
+      <input type="file" id="photo" name="photo" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" required>
+    </div>
+    <button type="submit" class="btn btn-primary">Analyze Photo</button>
+  </form>
+</section>
+
+{% if result %}
+  <!-- Verdict Banner & Score Meter -->
+  <section class="card verdict-card verdict-{% if result.score >= 65 %}fail{% elif result.score >= 35 %}warn{% else %}pass{% endif %}" style="margin-bottom: 20px;">
+    <div class="card-header-row" style="margin-bottom: 8px;">
+      <div>
+        <h2>{{ result.verdict }}</h2>
+        <p class="card-desc" style="margin-bottom: 0;">{{ result.filename }} &middot; {{ result.format }} &middot; {{ result.width }}&times;{{ result.height }} px</p>
+      </div>
+      <div class="big-score">
+        <strong>{{ result.score }}</strong><span>/ 100</span>
+      </div>
+    </div>
+
+    <p class="verdict-summary">{{ result.summary }}</p>
+
+    <div class="score-box" style="margin-bottom: 0;">
+      <div class="bar-track" style="height: 16px;">
+        <div class="bar-fill {% if result.score >= 65 %}bar-prio-high{% elif result.score >= 35 %}bar-prio-medium{% else %}bar-prio-low{% endif %}" style="width: {{ result.score }}%;"></div>
+      </div>
+      <div class="gauge-labels">
+        <span>0 &middot; Likely Authentic</span>
+        <span>35 &middot; Suspicious</span>
+        <span>65 &middot; Likely Fake / Edited</span>
+        <span>100</span>
+      </div>
+    </div>
+
+    {% if result.duplicate_id %}
+      <div class="alert alert-error" style="margin-top: 14px;">
+        Exact duplicate of <a href="{{ url_for('view_complaint', complaint_id=result.duplicate_id) }}"><strong>Complaint #{{ result.duplicate_id }}</strong></a>.
+      </div>
+    {% endif %}
+  </section>
+
+  <!-- Structured 4-Check Scorecard Grid -->
+  <section class="scorecard-grid" style="margin-bottom: 20px;">
+    {% for chk in result.checks %}
+      <div class="card check-card check-{{ chk.status }}">
+        <div class="check-card-head">
+          <span class="check-icon">
+            {% if chk.status == 'pass' %}&#10003;{% elif chk.status == 'info' %}i{% elif chk.status == 'warn' %}!{% else %}&#10007;{% endif %}
+          </span>
+          <strong>{{ chk.name }}</strong>
+          <span class="check-pts">{% if chk.points > 0 %}+{{ chk.points }} pts{% else %}0 pts{% endif %}</span>
+        </div>
+        <p>{{ chk.detail }}</p>
+      </div>
+    {% endfor %}
+  </section>
+
+  <!-- Visual Comparison -->
+  <section class="card" style="margin-bottom: 20px;">
+    <h2>Visual Comparison</h2>
+    <p class="card-desc">On the ELA map, a mostly dark/even image looks consistent; bright uneven blocks can indicate pasted or edited regions.</p>
+
+    <div class="image-compare" style="margin-bottom: 12px;">
+      <figure>
+        <img id="checked-original-img" src="{{ result.original_uri }}" alt="Uploaded image preview">
+        <figcaption>Original Uploaded Image</figcaption>
+      </figure>
+      <figure>
+        <img src="{{ result.ela_uri }}" alt="ELA tampering heatmap">
+        <figcaption>Error Level Analysis (ELA) Map</figcaption>
+      </figure>
+    </div>
+
+    <p class="disclaimer">
+      Disclaimer: Automated forensics is a <strong>screening aid</strong>, not 100% proof. Real photos sent via WhatsApp/social media often lose camera EXIF data (+5 pts only so they still score as Likely Authentic).
+    </p>
+  </section>
+
+  <!-- Google Lens Reverse Image Search -->
+  <section class="card lens-card">
+    <div class="lens-header">
+      <div>
+        <h2>Search with Google Lens</h2>
+        <p class="card-desc" style="margin-bottom: 0;">Check if this photo already exists on Google, news sites, or stock image pages.</p>
+      </div>
+      <span class="badge badge-status-in-progress">Reverse Image Check</span>
+    </div>
+
+    <div class="lens-actions">
+      <button type="button" class="btn btn-primary btn-sm" id="copy-for-lens-btn">1. Copy Image</button>
+      <a href="https://lens.google.com/" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">2. Open Google Lens &#8599;</a>
+      <a href="{{ result.original_uri }}" download="{{ result.filename }}" class="btn btn-outline btn-sm">Download Photo</a>
+      <span id="lens-copy-status" class="lens-status" aria-live="polite"></span>
+    </div>
+
+    <p class="lens-tip">
+      Because this app runs locally on <code>127.0.0.1</code>, Google's servers cannot fetch your uploaded file directly. Click <strong>Copy Image</strong>, open <strong>Google Lens</strong>, and press <strong>Ctrl + V</strong> (or drag the downloaded photo) to see matching websites.
+    </p>
+
+    <form method="GET" action="https://lens.google.com/uploadbyurl" target="_blank" rel="noopener noreferrer" class="lens-url-form" onsubmit="return validateLensUrl(this);">
+      <label for="lens-url-input">Or search a public image URL directly:</label>
+      <div class="lens-url-row">
+        <input type="url" id="lens-url-input" name="url" placeholder="https://example.com/photo.jpg" required>
+        <button type="submit" class="btn btn-outline btn-sm">Search URL in Lens &#8599;</button>
+      </div>
+    </form>
+  </section>
+{% else %}
+  <!-- Google Lens Quick URL Search -->
+  <section class="card lens-card" style="margin-bottom: 20px;">
+    <div class="lens-header">
+      <div>
+        <h2>Reverse Search with Google Lens</h2>
+        <p class="card-desc" style="margin-bottom: 0;">Already have a public image link? Search it directly on Google Lens to check its original source.</p>
+      </div>
+      <a href="https://lens.google.com/" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">Open Google Lens &#8599;</a>
+    </div>
+
+    <form method="GET" action="https://lens.google.com/uploadbyurl" target="_blank" rel="noopener noreferrer" class="lens-url-form" onsubmit="return validateLensUrl(this);" style="margin-top: 12px; padding-top: 0; border-top: none;">
+      <div class="lens-url-row">
+        <input type="url" id="lens-url-input" name="url" placeholder="Paste public image URL (https://...)" required>
+        <button type="submit" class="btn btn-primary btn-sm">Search in Google Lens &#8599;</button>
+      </div>
+    </form>
+  </section>
+
+  <!-- Clean Scoring Reference Table -->
+  <section class="card">
+    <h2>How the Suspicion Score Works (0–100)</h2>
+    <p class="card-desc">Designed to be fair to real phone and WhatsApp photos while catching duplicates, AI tags, and uneven edits.</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Check</th>
+            <th>What It Inspects</th>
+            <th>Points Added</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>1. Duplicate Check (SHA-256)</strong></td>
+            <td>Compares the file fingerprint against previously submitted complaints</td>
+            <td><span class="badge badge-prio-high">+60 pts if reused</span></td>
+          </tr>
+          <tr>
+            <td><strong>2. EXIF &amp; AI Metadata</strong></td>
+            <td>Looks for camera Make/Model vs. editing/AI software tags (Photoshop, Midjourney, prompt data)</td>
+            <td><span class="badge badge-prio-high">+55 AI</span> <span class="badge badge-status-open">+40 editor</span> <span class="badge badge-prio-low">+5 no EXIF</span></td>
+          </tr>
+          <tr>
+            <td><strong>3. Error Level Analysis (ELA)</strong></td>
+            <td>Re-saves as JPEG (Q90, or Q75 if already compressed) to spot unevenly edited areas</td>
+            <td><span class="badge badge-prio-high">+35 high</span> <span class="badge badge-status-open">+18 moderate</span></td>
+          </tr>
+          <tr>
+            <td><strong>4. Noise &amp; Resolution</strong></td>
+            <td>Checks very small screenshots or overly smooth synthetic textures</td>
+            <td><span class="badge badge-prio-low">+6 to +10 pts</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+{% endif %}
+
+<script>
+  function validateLensUrl(form) {
+    const val = (form.url.value || "").trim();
+    if (!/^https?:\/\//i.test(val)) {
+      alert("Please enter a valid public URL starting with https:// or http://");
+      return false;
+    }
+    if (/^https?:\/\/(127\.0\.0\.1|localhost)/i.test(val)) {
+      alert("Google Lens cannot access localhost/127.0.0.1 links. Use 'Copy Image' or upload the file directly in Google Lens.");
+      return false;
+    }
+    return true;
+  }
+
+  const copyBtn = document.getElementById("copy-for-lens-btn");
+  if (copyBtn) {
+    copyBtn.addEventListener("click", async () => {
+      const status = document.getElementById("lens-copy-status");
+      const img = document.getElementById("checked-original-img");
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = img.naturalWidth || img.width;
+        canvas.height = img.naturalHeight || img.height;
+        canvas.getContext("2d").drawImage(img, 0, 0);
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+        if (blob && window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) {
+          await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+          status.textContent = "Copied! Now click Open Google Lens and press Ctrl+V.";
+          status.className = "lens-status ok";
+        } else {
+          throw new Error("Clipboard image API unavailable");
+        }
+      } catch (_err) {
+        status.textContent = "Copy blocked by browser — click Download Photo and upload it in Google Lens.";
+        status.className = "lens-status warn";
+      }
+    });
+  }
+</script>
+{% endblock %}

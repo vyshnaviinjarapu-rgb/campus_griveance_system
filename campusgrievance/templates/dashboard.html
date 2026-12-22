@@ -1,0 +1,153 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Grievance Dashboard</h1>
+    <p class="subtitle">Track campus facility complaints, responsible departments, and resolution progress.</p>
+  </div>
+  <a href="{{ url_for('add_complaint') }}" class="btn btn-primary">Report New Issue</a>
+</div>
+
+<!-- 1. Summary KPI Cards -->
+<section class="stats-grid">
+  <div class="stat-card">
+    <span class="stat-label">Total Complaints</span>
+    <span class="stat-value">{{ total }}</span>
+    <span class="stat-note">Recorded in database</span>
+  </div>
+  <div class="stat-card stat-open">
+    <span class="stat-label">Open</span>
+    <span class="stat-value">{{ open_count }}</span>
+    <span class="stat-note">{{ high_open }} high priority pending</span>
+  </div>
+  <div class="stat-card stat-progress">
+    <span class="stat-label">In Progress</span>
+    <span class="stat-value">{{ progress_count }}</span>
+    <span class="stat-note">Being worked on</span>
+  </div>
+  <div class="stat-card stat-resolved">
+    <span class="stat-label">Resolved</span>
+    <span class="stat-value">{{ resolved_count }}</span>
+    <span class="stat-note">{{ resolution_rate }}% resolution rate</span>
+  </div>
+</section>
+
+<!-- Photo Verification Banner -->
+<section class="card photo-banner">
+  <div>
+    <strong>Evidence Photo Verification</strong>
+    <p class="card-desc" style="margin-bottom: 0;">
+      <strong>{{ photos_count }}</strong> complaint(s) include uploaded photos &middot;
+      <strong>{{ flagged_photos }}</strong> flagged as suspicious or likely fake/edited.
+    </p>
+  </div>
+  <a href="{{ url_for('check_image') }}" class="btn btn-outline btn-sm">Open Photo Checker &rarr;</a>
+</section>
+
+<!-- 2. Simple CSS Bar Charts -->
+<section class="charts-grid">
+  <div class="card">
+    <h2>By Category</h2>
+    <p class="card-desc">Click any bar to filter matching complaints.</p>
+    <div class="bar-list">
+      {% for item in by_category %}
+        <a href="{{ url_for('complaints', category=item.label) }}" class="bar-row">
+          <span class="bar-label">{{ item.label }}</span>
+          <div class="bar-track">
+            <div class="bar-fill bar-blue" style="width: {{ (item.total / max_cat * 100) | round }}%;"></div>
+          </div>
+          <span class="bar-count">{{ item.total }}</span>
+        </a>
+      {% else %}
+        <p class="empty-text">No data yet.</p>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="charts-stack">
+    <div class="card">
+      <h2>By Department</h2>
+      <p class="card-desc">Shows which department owns the most issues.</p>
+      <div class="bar-list">
+        {% for item in by_department %}
+          <a href="{{ url_for('complaints', department=item.label) }}" class="bar-row">
+            <span class="bar-label">{{ item.label }}</span>
+            <div class="bar-track">
+              <div class="bar-fill bar-navy" style="width: {{ (item.total / max_dept * 100) | round }}%;"></div>
+            </div>
+            <span class="bar-count">{{ item.total }}</span>
+          </a>
+        {% else %}
+          <p class="empty-text">No data yet.</p>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>By Priority</h2>
+      <div class="bar-list">
+        {% for item in by_priority %}
+          <div class="bar-row">
+            <span class="bar-label">{{ item.label }}</span>
+            <div class="bar-track">
+              <div class="bar-fill bar-prio-{{ item.label | lower }}" style="width: {{ (item.total / max_prio * 100) | round }}%;"></div>
+            </div>
+            <span class="bar-count">{{ item.total }}</span>
+          </div>
+        {% else %}
+          <p class="empty-text">No data yet.</p>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 3. Recent Complaints Table -->
+<section class="card table-card">
+  <div class="card-header-row">
+    <div>
+      <h2>Recent Complaints</h2>
+      <p class="card-desc">Latest 6 grievances logged by students and faculty.</p>
+    </div>
+    <a href="{{ url_for('complaints') }}" class="btn btn-outline btn-sm">View All &rarr;</a>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Complaint</th>
+          <th>Category</th>
+          <th>Dept</th>
+          <th>Priority</th>
+          <th>Status</th>
+          <th>Date</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for c in recent %}
+          <tr>
+            <td class="mono">#{{ c.id }}</td>
+            <td>
+              <a href="{{ url_for('view_complaint', complaint_id=c.id) }}" class="row-title">{{ c.title }}</a>
+              <div class="row-sub">{{ c.building }} &middot; {{ c.room }}</div>
+            </td>
+            <td>{{ c.category }}</td>
+            <td><span class="dept-chip">{{ c.department }}</span></td>
+            <td><span class="badge badge-prio-{{ c.priority | lower }}">{{ c.priority }}</span></td>
+            <td><span class="badge badge-status-{{ c.status | lower | replace(' ', '-') }}">{{ c.status }}</span></td>
+            <td class="mono">{{ c.created_date }}</td>
+            <td><a href="{{ url_for('view_complaint', complaint_id=c.id) }}" class="link-action">Follow Up</a></td>
+          </tr>
+        {% else %}
+          <tr><td colspan="8" class="empty-text">No complaints found. Click "+ Report New Issue" to add one.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

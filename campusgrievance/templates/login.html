@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}Login{% endblock %}
+
+{% block content %}
+<div class="auth-layout">
+  <section class="card auth-card">
+    <div class="auth-header">
+      <span class="brand-badge auth-logo">CG</span>
+      <h1>Welcome Back</h1>
+      <p class="subtitle">Sign in as a Student or Admin to access the Campus Grievance System.</p>
+    </div>
+
+    <div class="role-tabs">
+      <button type="button" class="role-tab {% if selected_role == 'student' %}active{% endif %}" data-role="student">
+        Student Login
+      </button>
+      <button type="button" class="role-tab {% if selected_role == 'admin' %}active{% endif %}" data-role="admin">
+        Faculty Login
+      </button>
+    </div>
+
+    <form method="POST" action="{{ url_for('login') }}" class="auth-form">
+      <input type="hidden" id="role-input" name="role" value="{{ selected_role }}">
+
+      <div class="form-group">
+        <label for="username">Username</label>
+        <input type="text" id="username" name="username" required autofocus placeholder="Enter username">
+      </div>
+
+      <div class="form-group">
+        <label for="password">Password</label>
+        <input type="password" id="password" name="password" required placeholder="Enter password">
+      </div>
+
+      <button type="submit" id="login-btn" class="btn btn-primary btn-full">
+        Sign In as {{ 'Admin' if selected_role == 'admin' else 'Student' }}
+      </button>
+    </form>
+
+    <p class="auth-switch" id="register-link" {% if selected_role == 'admin' %}style="display: none;"{% endif %}>
+      New student? <a href="{{ url_for('register') }}">Create a student account</a>
+    </p>
+  </section>
+
+  <aside class="card auth-info">
+    <h2>Demo Accounts</h2>
+    <p class="card-desc">Click a card below to auto-fill credentials for quick testing:</p>
+
+    <button type="button" class="demo-account" data-role="student" data-user="student" data-pass="student123">
+      <div>
+        <strong>Student Account (Vyshnavi)</strong>
+        <div class="row-sub">Username: <code>student</code> &middot; Password: <code>student123</code></div>
+      </div>
+      <span class="badge badge-status-in-progress">Use</span>
+    </button>
+
+    <button type="button" class="demo-account" data-role="admin" data-user="admin" data-pass="admin123">
+      <div>
+        <strong>Admin Account</strong>
+        <div class="row-sub">Username: <code>admin</code> &middot; Password: <code>admin123</code></div>
+      </div>
+      <span class="badge badge-status-resolved">Use</span>
+    </button>
+
+    <div class="permission-box">
+      <h3>What Each Role Can Do</h3>
+      <ul>
+        <li><strong>Student:</strong> View dashboard, submit complaints with proof photos, track status, use Photo Checker.</li>
+        <li><strong>Admin:</strong> Everything above, plus update complaint status, reassign officers, add follow-up remarks, replace photos, and delete records.</li>
+      </ul>
+    </div>
+  </aside>
+</div>
+
+<script>
+  const tabs = document.querySelectorAll(".role-tab");
+  const roleInput = document.getElementById("role-input");
+  const loginBtn = document.getElementById("login-btn");
+  const regLink = document.getElementById("register-link");
+
+  function setRole(role) {
+    roleInput.value = role;
+    tabs.forEach(t => t.classList.toggle("active", t.dataset.role === role));
+    loginBtn.textContent = role === "admin" ? "Sign In as Admin" : "Sign In as Student";
+    regLink.style.display = role === "admin" ? "none" : "block";
+  }
+
+  tabs.forEach(tab => tab.addEventListener("click", () => setRole(tab.dataset.role)));
+
+  document.querySelectorAll(".demo-account").forEach(btn => {
+    btn.addEventListener("click", () => {
+      setRole(btn.dataset.role);
+      document.getElementById("username").value = btn.dataset.user;
+      document.getElementById("password").value = btn.dataset.pass;
+    });
+  });
+</script>
+{% endblock %}

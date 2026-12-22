@@ -1,0 +1,141 @@
+{% extends "base.html" %}
+{% block title %}All Complaints{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>All Complaint Records</h1>
+    <p class="subtitle">Search, filter by department or status, update progress, and track accountability.</p>
+  </div>
+  <a href="{{ url_for('add_complaint') }}" class="btn btn-primary">Submit Complaint</a>
+</div>
+
+{% if session.get('role') == 'student' %}
+  <div class="scope-tabs">
+    <a href="{{ url_for('complaints', scope='all') }}" class="scope-tab {% if selected_scope != 'mine' %}active{% endif %}">All Campus Complaints</a>
+    <a href="{{ url_for('complaints', scope='mine') }}" class="scope-tab {% if selected_scope == 'mine' %}active{% endif %}">My Complaints</a>
+  </div>
+{% endif %}
+
+<form method="GET" action="{{ url_for('complaints') }}" class="card filter-bar">
+  <input type="hidden" name="scope" value="{{ selected_scope }}">
+  <div class="filter-field filter-search">
+    <label for="search">Search</label>
+    <input type="text" id="search" name="search" value="{{ selected_search }}" placeholder="Title, room, building, reporter, or officer...">
+  </div>
+
+  <div class="filter-field">
+    <label for="department">Department</label>
+    <select id="department" name="department">
+      <option value="All">All Departments</option>
+      {% for dept in departments %}
+        <option value="{{ dept }}" {% if selected_dept == dept %}selected{% endif %}>{{ dept }}</option>
+      {% endfor %}
+    </select>
+  </div>
+
+  <div class="filter-field">
+    <label for="category">Category</label>
+    <select id="category" name="category">
+      <option value="All">All Categories</option>
+      {% for cat in categories %}
+        <option value="{{ cat }}" {% if selected_cat == cat %}selected{% endif %}>{{ cat }}</option>
+      {% endfor %}
+    </select>
+  </div>
+
+  <div class="filter-field">
+    <label for="status">Status</label>
+    <select id="status" name="status">
+      <option value="All">All Statuses</option>
+      {% for s in statuses %}
+        <option value="{{ s }}" {% if selected_status == s %}selected{% endif %}>{{ s }}</option>
+      {% endfor %}
+    </select>
+  </div>
+
+  <div class="filter-actions">
+    <button type="submit" class="btn btn-primary">Filter</button>
+    <a href="{{ url_for('complaints') }}" class="btn btn-outline">Reset</a>
+  </div>
+</form>
+
+<section class="card table-card">
+  <div class="card-header-row">
+    <p class="result-count">Showing <strong>{{ complaints | length }}</strong> complaint(s)</p>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Complaint &amp; Location</th>
+          <th>Category</th>
+          <th>Dept &amp; Officer</th>
+          <th>Reported By</th>
+          <th>Priority</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for c in complaints %}
+          <tr>
+            <td class="mono">#{{ c.id }}</td>
+            <td>
+              <a href="{{ url_for('view_complaint', complaint_id=c.id) }}" class="row-title">{{ c.title }}</a>
+              <div class="row-sub">{{ c.building }} &middot; {{ c.room }}</div>
+              {% if c.image_filename %}
+                <span class="badge badge-xs {% if c.image_verdict == 'Likely Fake / Edited' %}badge-prio-high{% elif c.image_verdict == 'Suspicious (Review Needed)' %}badge-status-open{% else %}badge-status-resolved{% endif %}" style="margin-top: 5px;">
+                  Photo: {{ c.image_verdict }} ({{ c.image_score }})
+                </span>
+              {% endif %}
+              {% if c.remarks %}
+                <div class="row-note">Note: {{ c.remarks }}</div>
+              {% endif %}
+            </td>
+            <td>{{ c.category }}</td>
+            <td>
+              <span class="dept-chip">{{ c.department }}</span>
+              <div class="row-sub">{{ c.assigned_to or 'Unassigned' }}</div>
+            </td>
+            <td>
+              <div>{{ c.reporter_name }}</div>
+              <div class="row-sub">{{ c.reporter_role }} &middot; {{ c.created_date }}</div>
+            </td>
+            <td><span class="badge badge-prio-{{ c.priority | lower }}">{{ c.priority }}</span></td>
+            <td>
+              {% if session.get('role') == 'admin' %}
+                <form method="POST" action="{{ url_for('update_status', complaint_id=c.id) }}" class="inline-form">
+                  <select name="status" class="status-select status-{{ c.status | lower | replace(' ', '-') }}" onchange="this.form.submit()" aria-label="Update status for complaint {{ c.id }}">
+                    {% for s in statuses %}
+                      <option value="{{ s }}" {% if c.status == s %}selected{% endif %}>{{ s }}</option>
+                    {% endfor %}
+                  </select>
+                </form>
+              {% else %}
+                <span class="badge badge-status-{{ c.status | lower | replace(' ', '-') }}">{{ c.status }}</span>
+              {% endif %}
+            </td>
+            <td>
+              <div class="action-buttons">
+                <a href="{{ url_for('view_complaint', complaint_id=c.id) }}" class="btn btn-outline btn-xs">View</a>
+                {% if session.get('role') == 'admin' %}
+                  <form method="POST" action="{{ url_for('delete_complaint', complaint_id=c.id) }}" onsubmit="return confirm('Delete complaint #{{ c.id }}?');">
+                    <button type="submit" class="btn btn-danger btn-xs">Delete</button>
+                  </form>
+                {% endif %}
+              </div>
+            </td>
+          </tr>
+        {% else %}
+          <tr>
+            <td colspan="8" class="empty-text">No complaints match your filters. Try resetting filters or add a new complaint.</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

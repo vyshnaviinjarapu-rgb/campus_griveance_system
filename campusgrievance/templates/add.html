@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+{% block title %}Submit Complaint{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Submit a Campus Complaint</h1>
+    <p class="subtitle">Log a facility issue with clear details and an optional proof photo (auto-checked for edits/fakes).</p>
+  </div>
+  <a href="{{ url_for('complaints') }}" class="btn btn-outline">&larr; Back to List</a>
+</div>
+
+<div class="form-layout">
+  <form method="POST" action="{{ url_for('add_complaint') }}" enctype="multipart/form-data" class="card form-card">
+    <div class="form-group">
+      <label for="title">Complaint Title *</label>
+      <input type="text" id="title" name="title" maxlength="120" required placeholder="e.g., Projector not working in Room A-302">
+    </div>
+
+    <div class="form-group">
+      <label for="description">Description *</label>
+      <textarea id="description" name="description" rows="4" required placeholder="Describe the problem clearly so the maintenance team knows what to check..."></textarea>
+    </div>
+
+    <div class="form-grid">
+      <div class="form-group">
+        <label for="category">Facility Category *</label>
+        <select id="category" name="category" required>
+          <option value="" disabled selected>Select category</option>
+          {% for cat in categories %}
+            <option value="{{ cat }}">{{ cat }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label for="department">Responsible Department *</label>
+        <select id="department" name="department" required>
+          <option value="" disabled selected>Select department</option>
+          {% for dept in departments %}
+            <option value="{{ dept }}">{{ dept }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label for="building">Building / Area *</label>
+        <select id="building" name="building" required>
+          <option value="" disabled selected>Select building</option>
+          {% for b in buildings %}
+            <option value="{{ b }}">{{ b }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label for="room">Room / Location Detail *</label>
+        <input type="text" id="room" name="room" required placeholder="e.g., Lab 204, 2nd Floor, Route 4">
+      </div>
+
+      <div class="form-group">
+        <label for="reporter_name">Your Name *</label>
+        <input type="text" id="reporter_name" name="reporter_name" required value="{{ session.get('full_name', '') }}" placeholder="e.g., Vyshnavi">
+      </div>
+
+      <div class="form-group">
+        <label for="reporter_role">Role *</label>
+        <select id="reporter_role" name="reporter_role" required>
+          {% for r in roles %}
+            <option value="{{ r }}" {% if session.get('role') == 'student' and r == 'Student' %}selected{% elif session.get('role') == 'admin' and r == 'Staff' %}selected{% endif %}>{{ r }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label for="priority">Priority *</label>
+        <select id="priority" name="priority" required>
+          {% for p in priorities %}
+            <option value="{{ p }}" {% if p == 'Medium' %}selected{% endif %}>{{ p }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+
+    <div class="upload-box">
+      <label for="photo">Upload Evidence Photo (Optional)</label>
+      <p class="row-sub" style="margin-bottom: 8px;">JPG, PNG, or WEBP (max 5 MB). Automatically scanned using EXIF metadata, Error Level Analysis (ELA), noise check, and duplicate hash check.</p>
+      <input type="file" id="photo" name="photo" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
+      <div id="preview-wrap" class="preview-wrap" style="display: none;">
+        <img id="photo-preview" src="" alt="Selected photo preview">
+      </div>
+    </div>
+
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary">Submit Complaint</button>
+      <a href="{{ url_for('dashboard') }}" class="btn btn-outline">Cancel</a>
+    </div>
+  </form>
+
+  <aside class="card info-card">
+    <h2>Department Responsibility</h2>
+    <p class="card-desc">Every submitted complaint is automatically assigned to the selected department's in-charge officer:</p>
+    <ul class="officer-list">
+      {% for dept, officer in dept_officers.items() %}
+        <li>
+          <span class="dept-chip">{{ dept }}</span>
+          <span>{{ officer }}</span>
+        </li>
+      {% endfor %}
+    </ul>
+
+    <div class="forensics-mini">
+      <strong>How Fake Photo Detection Works</strong>
+      <p>Checks editing/AI software tags, camera EXIF info, ELA compression differences, surface smoothness, and duplicate uploads.</p>
+    </div>
+  </aside>
+</div>
+
+<script>
+  const defaultDept = {{ category_default_dept | tojson }};
+  document.getElementById("category").addEventListener("change", function () {
+    const suggested = defaultDept[this.value];
+    if (suggested) {
+      document.getElementById("department").value = suggested;
+    }
+  });
+
+  document.getElementById("photo").addEventListener("change", function () {
+    const file = this.files[0];
+    const wrap = document.getElementById("preview-wrap");
+    const img = document.getElementById("photo-preview");
+    if (file) {
+      img.src = URL.createObjectURL(file);
+      wrap.style.display = "block";
+    } else {
+      wrap.style.display = "none";
+    }
+  });
+</script>
+{% endblock %}
